@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="leadit-bg" x1="0" y1="64" x2="64" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C2B4F7" />
+      <stop offset="100%" stop-color="#DDD4FC" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#leadit-bg)" />
+  <!-- Geometric bold L -->
+  <path d="M16 14.5C16 13.6716 16.6716 13 17.5 13H22.5C23.3284 13 24 13.6716 24 14.5V41.5H46.5C47.3284 41.5 48 42.1716 48 43V48.5C48 49.3284 47.3284 50 46.5 50H17.5C16.6716 50 16 49.3284 16 48.5V14.5Z" fill="#1E154D" />
+  <!-- Apollo Butter sparkle -->
+  <path d="M38.5 16L40.6 22.4L47 24.5L40.6 26.6L38.5 33L36.4 26.6L30 24.5L36.4 22.4L38.5 16Z" fill="#F7E17F" />
+  <!-- Sage Mint radar dot -->
+  <circle cx="45" cy="31.5" r="3" fill="#BDE6CE" />
+</svg>

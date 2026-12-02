@@ -1,4 +1,4 @@
-import { LayoutGrid, LogOut, Sparkles, Target, User } from 'lucide-react';
+import { LayoutGrid, LogOut, Target, User } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { OfferProfile } from '../lib/types';
 
@@ -29,9 +29,11 @@ export function Navbar({
         {/* Brand */}
         <div className="flex items-center gap-3 sm:gap-4">
           <Link to="/" className="flex shrink-0 items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm sm:h-9 sm:w-9">
-              <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
+            <img
+              src="/leadit-icon.png"
+              alt="Leadit"
+              className="h-8 w-8 rounded-xl border border-indigo-300/80 object-cover shadow-sm sm:h-9 sm:w-9"
+            />
             <div className="flex items-center gap-2">
               <span className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
                 Leadit

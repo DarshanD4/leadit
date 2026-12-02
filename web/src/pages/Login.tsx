@@ -1,4 +1,4 @@
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -49,9 +49,11 @@ export function Login() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-50 via-indigo-50/40 to-slate-100 px-4 py-12">
       <div className="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white p-7 shadow-lg shadow-slate-200/60 sm:p-8">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-600/25">
-            <Sparkles className="h-6 w-6" />
-          </div>
+          <img
+            src="/leadit-icon.png"
+            alt="Leadit"
+            className="h-12 w-12 rounded-2xl border border-indigo-300/80 object-cover shadow-md shadow-indigo-600/20"
+          />
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
             Welcome to Leadit
           </h1>
