@@ -82,8 +82,9 @@ Building a live web intelligence app against real websites surfaced several prac
 ├─ firebase.json                  # Firebase Hosting + Firestore config
 ├─ firestore.rules                # Scoped rules: users/{uid} (profiles, campaigns, cards)
 ├─ firestore.indexes.json
+├─ Leadit_Pitch_Deck.pptx         # 10-slide project pitch deck
 ├─ worker/                        # Cloudflare Worker API backend
-│  ├─ wrangler.toml
+│  ├─ wrangler.toml               # Worker config + ALLOWED_ORIGIN (Firebase & Vercel)
 │  ├─ .dev.vars.example
 │  └─ src/
 │     ├─ index.ts                 # /api/icp, /api/company, /api/industry, /api/outreach, /api/health
@@ -97,9 +98,11 @@ Building a live web intelligence app against real websites surfaced several prac
 │        ├─ gemini.ts             # Structured schemas + model fallback chain
 │        └─ prompts.ts            # ICP builder, 7-factor scoring, & outreach prompts
 └─ web/                           # React frontend
+   ├─ vercel.json                 # Vercel SPA rewrite rules for React Router
+   ├─ .env.example
    └─ src/
       ├─ lib/                     # firebase.ts, api.ts (NDJSON stream), csv.ts, googleSheets.ts, types.ts
-      ├─ hooks/                   # useAuth.tsx, useOfferProfile.ts, useSavedCards.ts, useCampaigns.ts, useDailyQuota.ts
+      ├─ hooks/                   # useAuth.tsx, useOfferProfile.ts, useSavedCards.ts, useCampaigns.ts, useDailyQuota.ts, useSenderIdentity.ts
       ├─ pages/                   # Login.tsx, Workspace.tsx, Profile.tsx, Legal.tsx
       └─ components/              # Navbar, OfferModal, DualSearchHero, CompanyCard, OutreachDrawer, SavedGrid, GoogleSheetsModal, CardDetailModal
 ```
@@ -168,7 +171,11 @@ npm install
 npm run dev
 ```
 
-### 3. Production Deployment (Secrets Managed Outside Git)
+### 3. Production Deployment (Cloudflare Workers + Vercel / Firebase Hosting)
+
+* **Live Frontend (Vercel):** `https://leadit-kappa.vercel.app`
+* **Live Backend API (Cloudflare Workers):** `https://leadit-worker.leadit-ai.workers.dev`
+
 ```powershell
 # 1. Deploy Firestore security rules & indexes
 firebase deploy --only firestore
@@ -178,10 +185,28 @@ cd worker
 npx wrangler secret put GEMINI_API_KEY
 npx wrangler secret put SERPER_API_KEY
 npx wrangler deploy
+```
 
-# 3. Build & deploy frontend to Firebase Hosting (ensure web/.env has production VITE_WORKER_API_URL)
-cd ../web
+#### Deploying Frontend on Vercel (`web/`)
+1. Import the repository in Vercel with **Root Directory** set to `web` and **Framework Preset** `Vite` (`Build Command`: `npm run build`, `Output Directory`: `dist`).
+2. [web/vercel.json](web/vercel.json) handles SPA client-side route rewrites (`/login`, `/profile`, `/legal` → `/index.html`).
+3. Set Vercel Environment Variables from `web/.env` plus:
+   * `VITE_WORKER_API_URL=https://leadit-worker.leadit-ai.workers.dev`
+4. Ensure your Vercel domain is listed in `ALLOWED_ORIGIN` inside [worker/wrangler.toml](worker/wrangler.toml) and added under **Firebase Console → Authentication → Settings → Authorized domains**.
+
+#### Alternative: Firebase Hosting
+```powershell
+cd web
 npm run build
 cd ..
 firebase deploy --only hosting
 ```
+
+---
+
+## Summary of Recent Changes
+
+* **Rebranded Application to Leadit:** Updated UI branding (`Navbar`, `Login`, `Legal`, `Profile`, `DualSearchHero`), HTML `<title>`, package names (`leadit-web`, `leadit-worker`), Worker health service ID (`leadit-worker`), edge cache host (`leadit-cache.internal`), scraper user agent (`LeaditBot/1.0`), CSV export filename (`leadit-companies-YYYY-MM-DD.csv`), and Google Sheet titles—while preserving backward-compatible `localStorage` fallback reads and the existing `leadfit-a84e5` Firebase project ID.
+* **Pitch Deck Added:** Created [Leadit_Pitch_Deck.pptx](Leadit_Pitch_Deck.pptx) (10-slide widescreen deck covering the problem, 7-step pipeline, dual-mode discovery, 7-factor scoring, Outreach Studio, CRM/Sheets sync, $0 stack architecture, and engineering challenges solved).
+* **Secrets & Git Hardening:** Expanded [.gitignore](.gitignore) to exclude `.env`, `.dev.vars`, `*.pem`, `*.key`, `*service-account*.json`, `*credentials*.json`, and Office temp lock files (`~$*`) while keeping `.env.example` and `.dev.vars.example` templates tracked; documented all APIs and setup steps.
+* **Cloudflare Worker & Vercel Deployment:** Deployed `leadit-worker` to `https://leadit-worker.leadit-ai.workers.dev` with `GEMINI_API_KEY` and `SERPER_API_KEY` stored as Wrangler secrets, added [web/vercel.json](web/vercel.json) SPA rewrites, and configured CORS in [worker/wrangler.toml](worker/wrangler.toml) for `https://leadit-kappa.vercel.app`.
