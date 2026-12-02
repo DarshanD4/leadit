@@ -1,0 +1,10 @@
+name = "leadit-worker"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+FIREBASE_PROJECT_ID = "leadfit-a84e5"
+ALLOWED_ORIGIN = "https://leadfit-a84e5.web.app,https://leadfit-a84e5.firebaseapp.com"
+GEMINI_SINGLE_MODEL = "gemini-3.5-flash-lite"
+GEMINI_BATCH_MODEL = "gemini-3.5-flash-lite"

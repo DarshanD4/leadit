@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #f3f1fa;
+    color: #1b1929;
+  }
+}
+
+/*
+ * Single Locked 4-Pastel Cloud Lavender Palette (No user theme/color switcher)
+ * Neutrals: Airy Cloud-Lavender Canvas (#F3F1FA) + Elevated White Cards + Deep Plum-Charcoal Ink
+ * 4 Pastels: Cloud Lavender (#C2B4F7), Sage Mint (#BDE6CE), Apollo Butter (#F7E17F), Blush Peach (#FAD2C3)
+ */
+:root {
+  color-scheme: light;
+
+  /* Airy lavender-stone neutrals */
+  --color-slate-50: #f3f1fa;
+  --color-slate-100: #e9e5f5;
+  --color-slate-200: #dad4ec;
+  --color-slate-300: #c4bce0;
+  --color-slate-400: #827a9c;
+  --color-slate-500: #5f587a;
+  --color-slate-600: #453f5e;
+  --color-slate-700: #322c47;
+  --color-slate-800: #211c32;
+  --color-slate-900: #171425;
+
+  /* Pastel 1 (Primary): Deeper Cloud Lavender */
+  --color-indigo-50: #ebe5fd;
+  --color-indigo-100: #dad0fb;
+  --color-indigo-200: #bfb0f5;
+  --color-indigo-300: #9f8ced;
+  --color-indigo-400: #7a63db;
+  --color-indigo-500: #5c46c2;
+  --color-indigo-600: #3f2f96;
+  --color-indigo-700: #31237a;
+  --color-indigo-800: #251a60;
+  --color-indigo-900: #1a1247;
+  --color-indigo-950: #110b30;
+
+  --color-sky-50: #ebe5fd;
+  --color-sky-100: #dad0fb;
+  --color-sky-200: #bfb0f5;
+  --color-sky-600: #3f2f96;
+  --color-sky-700: #31237a;
+  --color-sky-800: #251a60;
+
+  /* Pastel 2: Sage Mint */
+  --color-emerald-50: #ecf8f1;
+  --color-emerald-100: #d6efe0;
+  --color-emerald-200: #b4dfc7;
+  --color-emerald-300: #93cfaf;
+  --color-emerald-500: #2d7a5b;
+  --color-emerald-600: #1d5c43;
+  --color-emerald-700: #174d37;
+  --color-emerald-800: #123e2c;
+  --color-emerald-900: #0d2f21;
+
+  /* Pastel 3: Apollo Butter */
+  --color-amber-50: #fef9e6;
+  --color-amber-100: #fceebf;
+  --color-amber-200: #f6df8f;
+  --color-amber-300: #ecd068;
+  --color-amber-500: #b28714;
+  --color-amber-600: #785808;
+  --color-amber-700: #5e4406;
+  --color-amber-800: #493404;
+  --color-amber-900: #362603;
+
+  /* Pastel 4: Blush Peach */
+  --color-rose-50: #fff0ea;
+  --color-rose-100: #fde0d4;
+  --color-rose-200: #f7c2ae;
+  --color-rose-600: #96412b;
+  --color-rose-700: #78311f;
+  --color-rose-800: #5f2517;
+
+  --color-pink-50: #fff0ea;
+  --color-pink-100: #fde0d4;
+  --color-pink-200: #f7c2ae;
+  --color-pink-700: #78311f;
+}
+
+/* Field & Surface Elevation — unlayered so depth shadows & borders pop cleanly over utility defaults */
+input:not([type='checkbox']):not([type='radio']),
+textarea,
+select {
+  background-color: #ffffff;
+  border-color: #c5bddf;
+  box-shadow:
+    0 3px 8px -2px rgba(57, 44, 133, 0.1),
+    0 1px 2px rgba(49, 39, 108, 0.06),
+    inset 0 1px 2px rgba(67, 54, 158, 0.04);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+input:not([type='checkbox']):not([type='radio']):hover,
+textarea:hover,
+select:hover {
+  border-color: #9280e2;
+  box-shadow:
+    0 5px 12px -3px rgba(63, 47, 150, 0.18),
+    0 2px 4px rgba(49, 39, 108, 0.09);
+}
+
+input:not([type='checkbox']):not([type='radio']):focus,
+textarea:focus,
+select:focus {
+  border-color: #5c46c2;
+  box-shadow:
+    0 0 0 3px rgba(139, 120, 232, 0.32),
+    0 6px 14px -3px rgba(63, 47, 150, 0.2);
+  outline: none;
+}
+
+/* Tactile card depth */
+section.rounded-2xl,
+article.rounded-2xl,
+div.rounded-2xl.bg-white {
+  border-color: #d2cbe8;
+  box-shadow:
+    0 2px 4px rgba(42, 33, 94, 0.06),
+    0 12px 28px -8px rgba(63, 47, 150, 0.12);
+}
+
+article.rounded-2xl:hover {
+  box-shadow:
+    0 6px 14px rgba(42, 33, 94, 0.09),
+    0 18px 34px -8px rgba(63, 47, 150, 0.17);
+}
+
+/* Primary Cloud Lavender pastel buttons & score tiles with crisp dark ink + tactile pop */
+:root .bg-indigo-600 {
+  background-color: #c2b4f7;
+  color: #1e154d;
+  border: 1px solid #9683e6;
+  box-shadow:
+    0 2px 6px rgba(49, 39, 108, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+:root .bg-indigo-600:hover,
+:root .hover\:bg-indigo-700:hover {
+  background-color: #b1a0f3;
+  box-shadow:
+    0 4px 10px rgba(49, 39, 108, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+:root .bg-emerald-600 {
+  background-color: #bde6ce;
+  color: #103a29;
+  border: 1px solid #95cfaf;
+  box-shadow: 0 2px 4px rgba(16, 58, 41, 0.1);
+}
+
+:root .bg-amber-600 {
+  background-color: #f7e17f;
+  color: #3d2d04;
+  border: 1px solid #dfc045;
+  box-shadow: 0 2px 4px rgba(61, 45, 4, 0.1);
+}
+
+:root .bg-amber-600:hover,
+:root .hover\:bg-amber-700:hover {
+  background-color: #f0d45c;
+}
+
+:root .bg-slate-600 {
+  background-color: #e6e2f2;
+  color: #25203a;
+  border: 1px solid #cfc9e3;
+}
+
+:root .bg-slate-900 {
+  background-color: #262040;
+  color: #f6f5fb;
+  box-shadow: 0 2px 6px rgba(38, 32, 64, 0.18);
+}

@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Build outputs
+dist/
+web/dist/
+worker/dist/
+.wrangler/
+
+# Environment & Secrets (never commit real API keys)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.pem
+*.key
+*service-account*.json
+*credentials*.json
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+~$*
+
+# Firebase
+.firebase/
+firebase-debug.log
+firestore-debug.log
