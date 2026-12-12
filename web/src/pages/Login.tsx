@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -77,6 +77,15 @@ export function Login() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-50 via-indigo-50/40 to-slate-100 px-4 py-12">
       <div className="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white p-7 shadow-lg shadow-slate-200/60 sm:p-8">
+        <div className="mb-3">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Leadit
+          </Link>
+        </div>
         <div className="flex flex-col items-center text-center">
           <img
             src="/leadit-icon.png"
