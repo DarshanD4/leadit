@@ -252,7 +252,7 @@ export function Landing() {
                       <strong>1. Hook:</strong> Cite active plant expansion &amp; energy goals
                     </div>
                     <div className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] ring-1 ring-indigo-100">
-                      <strong>4. Reachout:</strong> Direct `+91 422` call + LinkedIn DM
+                      <strong>4. Reachout:</strong> Direct +91 422 call + LinkedIn DM
                     </div>
                   </div>
                 </div>
