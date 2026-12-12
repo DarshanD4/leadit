@@ -21,12 +21,14 @@ export const SHEET_HEADERS = [
   'Buying Signals',
   'Founders & Leadership',
   'Leader Emails',
+  'Company Phone',
   'General Email',
   'Company LinkedIn',
   'Instagram',
   'Current Ideas & Focus',
   'Likely Requirements',
   'Suggested Pitch',
+  '7-Step Sales Funnel',
   'Notes',
 ];
 
@@ -42,12 +44,15 @@ export function extractSheetId(input: string): string | null {
 export function cardsToSheetRows(cards: CompanyCardData[]): string[][] {
   const rows = cards.map((card) => {
     const leaders = card.founderAndLeadership
-      .map((f) => `${f.name} (${f.role})`)
+      .map((f) => `${f.name} (${f.role}${f.phone ? `, ${f.phone}` : ''})`)
       .join('; ');
     const leaderEmails = card.founderAndLeadership
       .filter((f) => f.email)
       .map((f) => `${f.email} [${f.emailSource}]`)
       .join('; ');
+    const funnelSummary = (card.strategyAndAlignment.salesFunnel || [])
+      .map((s) => `${s.stepNumber}. ${s.stageName}: ${s.actionPlan}`)
+      .join(' | ');
 
     return [
       card.companyName,
@@ -68,12 +73,14 @@ export function cardsToSheetRows(cards: CompanyCardData[]): string[][] {
       (card.buyingSignals || []).join(' | '),
       leaders,
       leaderEmails,
+      card.socialsAndContact.phoneNumber || '',
       card.socialsAndContact.generalEmail || '',
       card.socialsAndContact.companyLinkedin || '',
       card.socialsAndContact.instagramUrl || '',
       card.strategyAndAlignment.currentIdeasAndFocus.join(' | '),
       card.strategyAndAlignment.likelyRequirements.join(' | '),
       card.strategyAndAlignment.suggestedPitch,
+      funnelSummary,
       card.notes || '',
     ];
   });

@@ -134,11 +134,12 @@ async function streamWorker(
 
 export async function generateIcpFromBusiness(
   rawBusinessDescription: string,
-  idToken: string
+  idToken: string,
+  clientUrl?: string
 ): Promise<OfferProfile> {
   const res = await postJson<{ icp: OfferProfile }>(
     '/api/icp',
-    { rawBusinessDescription },
+    { rawBusinessDescription, clientUrl },
     idToken
   );
   return res.icp;

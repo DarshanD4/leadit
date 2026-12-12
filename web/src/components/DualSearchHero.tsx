@@ -20,6 +20,7 @@ interface DualSearchHeroProps {
   query: string;
   city: string;
   country: string;
+  strictCity: boolean;
   loading: boolean;
   scrapeSummary: ScrapeProgressSummary | null;
   offerProfile: OfferProfile | null;
@@ -29,6 +30,7 @@ interface DualSearchHeroProps {
   onQueryChange: (q: string) => void;
   onCityChange: (city: string) => void;
   onCountryChange: (country: string) => void;
+  onStrictCityChange: (strict: boolean) => void;
   onSubmit: () => void;
   onRunCampaign: (campaign: CampaignRecord) => void;
   onFillSampleOffer: () => Promise<void>;
@@ -40,6 +42,7 @@ export function DualSearchHero({
   query,
   city,
   country,
+  strictCity,
   loading,
   scrapeSummary,
   offerProfile,
@@ -49,6 +52,7 @@ export function DualSearchHero({
   onQueryChange,
   onCityChange,
   onCountryChange,
+  onStrictCityChange,
   onSubmit,
   onRunCampaign,
   onFillSampleOffer,
@@ -199,6 +203,26 @@ export function DualSearchHero({
               )}
             </button>
           </div>
+
+          {city.trim() && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-600">
+              <label className="inline-flex cursor-pointer items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={strictCity}
+                  onChange={(e) => onStrictCityChange(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>
+                  Strict city-only lock: keep search within{' '}
+                  <strong className="text-slate-900">{city.trim()}</strong> alone
+                </span>
+              </label>
+              <span className="text-slate-400">
+                Filters out companies based in other cities
+              </span>
+            </div>
+          )}
         </form>
 
         {/* Recent Campaigns Quick Rerun */}
@@ -241,11 +265,12 @@ export function DualSearchHero({
               </span>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
+            <div className="mt-2.5 grid grid-cols-4 gap-2 text-center sm:grid-cols-7">
               <StatChip label="Domains" value={scrapeSummary.domainsFound} />
               <StatChip label="Sites Scraped" value={scrapeSummary.sitesScraped} />
               <StatChip label="Pages Read" value={scrapeSummary.pagesScraped} />
               <StatChip label="Emails Found" value={scrapeSummary.emailsFound} />
+              <StatChip label="Phones Found" value={scrapeSummary.phonesFound || 0} />
               <StatChip label="Social Links" value={scrapeSummary.socialsFound} />
               <StatChip label="Cards Ready" value={scrapeSummary.cardsReady} highlight />
             </div>

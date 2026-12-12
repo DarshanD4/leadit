@@ -1,6 +1,6 @@
 import { verifyFirebaseToken } from './auth/verifyFirebase';
 import { extractSite } from './discovery/extractSite';
-import { resolveDomain } from './discovery/resolveDomain';
+import { normalizeDomain, resolveDomain } from './discovery/resolveDomain';
 import { formatLocationLabel, searchIndustry } from './discovery/searchIndustry';
 import {
   analyzeIndustryBatch,
@@ -73,6 +73,7 @@ function buildFallbackEvidence(domain: string): SiteEvidence {
     description: '',
     jsonLdSummary: '',
     publicEmails: [],
+    publicPhones: [],
     companyLinkedinUrls: [],
     peopleLinkedinUrls: [],
     instagramUrls: [],
@@ -133,23 +134,37 @@ export default {
 
     try {
       if (url.pathname === '/api/icp') {
-        const body = (await request.json()) as { rawBusinessDescription?: string };
-        if (
-          !body.rawBusinessDescription ||
-          typeof body.rawBusinessDescription !== 'string' ||
-          body.rawBusinessDescription.trim().length < 10
-        ) {
+        const body = (await request.json()) as {
+          rawBusinessDescription?: string;
+          clientUrl?: string;
+        };
+        const rawText = (body.rawBusinessDescription || '').trim();
+        const explicitUrl = (body.clientUrl || '').trim();
+        const urlMatch = rawText.match(/https?:\/\/[^\s]+|(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[^\s]*)?/i);
+        const candidateUrl = explicitUrl || (urlMatch ? urlMatch[0] : '');
+        const clientDomain = candidateUrl ? normalizeDomain(candidateUrl) : null;
+
+        if (!clientDomain && rawText.length < 10) {
           return jsonResponse(
-            { error: 'Please describe your business in at least 10 characters.' },
+            { error: 'Provide a client website URL or describe the business in at least 10 characters.' },
             400,
             corsHeaders
           );
         }
 
+        let clientSite: SiteEvidence | undefined;
+        if (clientDomain) {
+          clientSite = await extractSite(clientDomain, {
+            deepMode: true,
+            serperApiKey: env.SERPER_API_KEY,
+          }).catch(() => undefined);
+        }
+
         const icp = await generateIcpFromDescription({
           apiKey: env.GEMINI_API_KEY,
           model: env.GEMINI_SINGLE_MODEL || 'gemini-3.5-flash-lite',
-          rawBusinessDescription: body.rawBusinessDescription,
+          rawBusinessDescription: rawText,
+          clientSite,
         });
         return jsonResponse({ icp }, 200, corsHeaders);
       }
@@ -238,6 +253,7 @@ export default {
             sitesScraped: 0,
             pagesScraped: 0,
             emailsFound: 0,
+            phonesFound: 0,
             socialsFound: 0,
             cardsReady: 0,
             cacheHits: 0,
@@ -264,6 +280,7 @@ export default {
           summary.sitesScraped = 1;
           summary.pagesScraped = site.pagesFetched.length;
           summary.emailsFound = site.publicEmails.length;
+          summary.phonesFound = site.publicPhones.length;
           summary.socialsFound =
             site.companyLinkedinUrls.length +
             site.peopleLinkedinUrls.length +
@@ -373,6 +390,7 @@ export default {
             sitesScraped: 0,
             pagesScraped: 0,
             emailsFound: 0,
+            phonesFound: 0,
             socialsFound: 0,
             cardsReady: 0,
             cacheHits: 0,
@@ -422,6 +440,7 @@ export default {
                   summary.sitesScraped += 1;
                   summary.pagesScraped += site.pagesFetched.length;
                   summary.emailsFound += site.publicEmails.length;
+                  summary.phonesFound = (summary.phonesFound || 0) + site.publicPhones.length + (item.phone ? 1 : 0);
                   summary.socialsFound +=
                     site.companyLinkedinUrls.length +
                     site.peopleLinkedinUrls.length +

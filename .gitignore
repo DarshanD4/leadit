@@ -32,3 +32,6 @@ Thumbs.db
 .firebase/
 firebase-debug.log
 firestore-debug.log
+
+# Local notes
+TIMELINE.md

@@ -9,6 +9,7 @@ import {
   OutreachDrafts,
   PriorityTier,
   ResolvedCompany,
+  SalesFunnelStep,
   SearchLocation,
   SiteEvidence,
 } from '../types';
@@ -120,11 +121,12 @@ export async function generateIcpFromDescription(params: {
   apiKey: string;
   model: string;
   rawBusinessDescription: string;
+  clientSite?: SiteEvidence;
 }): Promise<OfferProfile> {
   const text = await generateJsonWithFallback({
     apiKey: params.apiKey,
     preferredModel: params.model,
-    contents: buildIcpBuilderPrompt(params.rawBusinessDescription),
+    contents: buildIcpBuilderPrompt(params.rawBusinessDescription, params.clientSite),
     responseSchema: ICP_SCHEMA,
     temperature: 0.25,
   });
@@ -132,7 +134,8 @@ export async function generateIcpFromDescription(params: {
   const parsed = JSON.parse(text) as OfferProfile;
   return {
     ...parsed,
-    rawBusinessDescription: params.rawBusinessDescription.trim(),
+    rawBusinessDescription:
+      params.rawBusinessDescription.trim() || params.clientSite?.websiteUrl || '',
     feedbackSummary: [],
   };
 }
@@ -265,6 +268,7 @@ const COMPANY_CARD_SCHEMA: Schema = {
     industry: { type: Type.STRING },
     category: { type: Type.STRING },
     isRelevantToIndustry: { type: Type.BOOLEAN },
+    isInTargetCity: { type: Type.BOOLEAN },
     summary: { type: Type.STRING },
     stats: {
       type: Type.OBJECT,
@@ -322,6 +326,11 @@ const COMPANY_CARD_SCHEMA: Schema = {
             type: Type.STRING,
             enum: ['site_public', 'provider_enriched', 'verified', 'pattern_guess', 'not_found'],
           },
+          phone: { type: Type.STRING, nullable: true },
+          phoneSource: {
+            type: Type.STRING,
+            enum: ['maps_verified', 'site_public', 'not_found'],
+          },
           associationConfidence: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
           linkedinUrl: { type: Type.STRING, nullable: true },
         },
@@ -333,6 +342,8 @@ const COMPANY_CARD_SCHEMA: Schema = {
           'whySelected',
           'email',
           'emailSource',
+          'phone',
+          'phoneSource',
           'associationConfidence',
           'linkedinUrl',
         ],
@@ -342,10 +353,12 @@ const COMPANY_CARD_SCHEMA: Schema = {
       type: Type.OBJECT,
       properties: {
         generalEmail: { type: Type.STRING, nullable: true },
+        phoneNumber: { type: Type.STRING, nullable: true },
+        phoneNumbers: { type: Type.ARRAY, items: { type: Type.STRING } },
         companyLinkedin: { type: Type.STRING, nullable: true },
         instagramUrl: { type: Type.STRING, nullable: true },
       },
-      required: ['generalEmail', 'companyLinkedin', 'instagramUrl'],
+      required: ['generalEmail', 'phoneNumber', 'phoneNumbers', 'companyLinkedin', 'instagramUrl'],
     },
     strategyAndAlignment: {
       type: Type.OBJECT,
@@ -381,6 +394,21 @@ const COMPANY_CARD_SCHEMA: Schema = {
         whyWeAlign: { type: Type.ARRAY, items: { type: Type.STRING } },
         potentialBlockers: { type: Type.ARRAY, items: { type: Type.STRING } },
         suggestedPitch: { type: Type.STRING },
+        salesFunnel: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              stepNumber: { type: Type.NUMBER },
+              stageName: { type: Type.STRING },
+              goal: { type: Type.STRING },
+              actionPlan: { type: Type.STRING },
+              channel: { type: Type.STRING },
+              targetRole: { type: Type.STRING },
+            },
+            required: ['stepNumber', 'stageName', 'goal', 'actionPlan', 'channel', 'targetRole'],
+          },
+        },
       },
       required: [
         'currentIdeasAndFocus',
@@ -391,6 +419,7 @@ const COMPANY_CARD_SCHEMA: Schema = {
         'whyWeAlign',
         'potentialBlockers',
         'suggestedPitch',
+        'salesFunnel',
       ],
     },
   },
@@ -401,6 +430,7 @@ const COMPANY_CARD_SCHEMA: Schema = {
     'industry',
     'category',
     'isRelevantToIndustry',
+    'isInTargetCity',
     'summary',
     'stats',
     'observedFacts',
@@ -426,7 +456,7 @@ const INDUSTRY_BATCH_SCHEMA: Schema = {
 type RawCompanyCard = Omit<
   CompanyCardData,
   'id' | 'logoUrl' | 'pipelineStatus' | 'notes' | 'scrapeMeta' | 'outreachDrafts'
-> & { isRelevantToIndustry?: boolean };
+> & { isRelevantToIndustry?: boolean; isInTargetCity?: boolean };
 
 function clamp(val: number, min: number, max: number): number {
   if (Number.isNaN(val)) return min;
@@ -510,7 +540,7 @@ function hydrateCard(
   fallbackDomain: string,
   evidence: SiteEvidence,
   logoUrl: string | null,
-  extraMeta?: { searchPage?: number; discoverySource?: string }
+  extraMeta?: { searchPage?: number; discoverySource?: string; phone?: string }
 ): CompanyCardData {
   const webId = (raw.webId || fallbackDomain).toLowerCase().replace(/^www\./, '');
   const { breakdown, total } = normalizeBreakdown(
@@ -518,6 +548,18 @@ function hydrateCard(
     raw.strategyAndAlignment?.alignmentScore ?? 50
   );
   const publicEmailSet = new Set(evidence.publicEmails.map((e) => e.toLowerCase()));
+  const mergedPhones = Array.from(
+    new Set(
+      [
+        extraMeta?.phone,
+        raw.socialsAndContact?.phoneNumber,
+        ...(raw.socialsAndContact?.phoneNumbers || []),
+        ...evidence.publicPhones,
+      ]
+        .map((p) => (p || '').trim())
+        .filter(Boolean)
+    )
+  ).slice(0, 6);
 
   const leadership = (raw.founderAndLeadership || [])
     .filter((person) => {
@@ -533,6 +575,12 @@ function hydrateCard(
         : normalizeEmailSource(person.emailSource, email);
       const rawLi = person.linkedinUrl || null;
       const cleanLi = rawLi && rawLi.includes('linkedin.com/in/') ? rawLi : null;
+      const phone = person.phone ? person.phone.trim() : null;
+      const phoneSource: 'maps_verified' | 'site_public' | 'not_found' = phone
+        ? person.phoneSource === 'maps_verified'
+          ? 'maps_verified'
+          : 'site_public'
+        : 'not_found';
 
       return {
         name: person.name.trim(),
@@ -547,6 +595,8 @@ function hydrateCard(
         whySelected: person.whySelected || 'Key leadership decision-maker',
         email,
         emailSource: source,
+        phone,
+        phoneSource,
         verificationSource: isActuallyPublic ? evidence.websiteUrl : null,
         verifiedAt: isActuallyPublic ? evidence.observedAt : null,
         associationConfidence:
@@ -560,6 +610,18 @@ function hydrateCard(
         linkedinUrl: cleanLi,
       };
     });
+
+  const normalizedFunnel: SalesFunnelStep[] = (raw.strategyAndAlignment?.salesFunnel || [])
+    .slice(0, 7)
+    .map((step, idx) => ({
+      stepNumber: Number(step.stepNumber) || idx + 1,
+      stageName: step.stageName || `Step ${idx + 1}`,
+      goal: step.goal || '',
+      actionPlan: step.actionPlan || '',
+      channel: step.channel || 'Email / Phone',
+      targetRole: step.targetRole || leadership[0]?.role || 'Decision-Maker',
+    }))
+    .sort((a, b) => a.stepNumber - b.stepNumber);
 
   const socialLinksFound =
     evidence.companyLinkedinUrls.length +
@@ -595,6 +657,8 @@ function hydrateCard(
     founderAndLeadership: leadership,
     socialsAndContact: {
       generalEmail: raw.socialsAndContact?.generalEmail || evidence.publicEmails[0] || null,
+      phoneNumber: mergedPhones[0] || null,
+      phoneNumbers: mergedPhones,
       companyLinkedin:
         raw.socialsAndContact?.companyLinkedin || evidence.companyLinkedinUrls[0] || null,
       instagramUrl:
@@ -610,6 +674,7 @@ function hydrateCard(
       whyWeAlign: raw.strategyAndAlignment?.whyWeAlign || [],
       potentialBlockers: raw.strategyAndAlignment?.potentialBlockers || [],
       suggestedPitch: raw.strategyAndAlignment?.suggestedPitch || '',
+      salesFunnel: normalizedFunnel,
     },
     outreachDrafts: null,
     scrapeMeta: {
@@ -711,8 +776,11 @@ export async function analyzeIndustryBatch(params: {
 
   const itemByDomain = new Map(params.items.map((item) => [item.domain, item]));
 
+  const enforceStrictCity = Boolean(params.location?.city?.trim()) && params.location?.strictCity !== false;
+
   return rawCards
     .filter((raw) => raw.isRelevantToIndustry !== false)
+    .filter((raw) => !enforceStrictCity || raw.isInTargetCity !== false)
     .map((raw, idx) => {
       const fallbackItem = params.items[idx] || params.items[0];
       const matchedDomain =
@@ -728,6 +796,7 @@ export async function analyzeIndustryBatch(params: {
         {
           searchPage: matchedItem.searchPage,
           discoverySource: matchedItem.discoverySource,
+          phone: matchedItem.phone,
         }
       );
     });

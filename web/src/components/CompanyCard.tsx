@@ -12,8 +12,10 @@ import {
   ExternalLink,
   FileText,
   Globe,
+  ListChecks,
   Mail,
   MapPin,
+  Phone,
   Send,
   Sparkles,
   Trash2,
@@ -156,6 +158,7 @@ export function CompanyCard({
   );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const [showFunnel, setShowFunnel] = useState(false);
   const [factsTab, setFactsTab] = useState<'facts' | 'hypotheses'>('facts');
 
   const logoSrc =
@@ -338,21 +341,46 @@ export function CompanyCard({
                 Search Leaders
               </a>
             </div>
-            {card.socialsAndContact.generalEmail && (
-              <button
-                type="button"
-                onClick={() => copyText(card.socialsAndContact.generalEmail!, 'general-email')}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-indigo-600"
-              >
-                <Mail className="h-3 w-3" />
-                {card.socialsAndContact.generalEmail}
-                {copiedKey === 'general-email' ? (
-                  <Check className="h-3 w-3 text-emerald-600" />
-                ) : (
-                  <Copy className="h-3 w-3" />
-                )}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {card.socialsAndContact.phoneNumber && (
+                <div className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-emerald-200/80">
+                  <a
+                    href={`tel:${card.socialsAndContact.phoneNumber}`}
+                    className="inline-flex items-center gap-1 hover:underline"
+                  >
+                    <Phone className="h-3 w-3" />
+                    {card.socialsAndContact.phoneNumber}
+                  </a>
+                  <button
+                    type="button"
+                    aria-label="Copy phone number"
+                    onClick={() => copyText(card.socialsAndContact.phoneNumber!, 'general-phone')}
+                    className="text-emerald-700 hover:text-emerald-900"
+                  >
+                    {copiedKey === 'general-phone' ? (
+                      <Check className="h-3 w-3" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                  </button>
+                </div>
+              )}
+              {card.socialsAndContact.generalEmail && (
+                <button
+                  type="button"
+                  onClick={() => copyText(card.socialsAndContact.generalEmail!, 'general-email')}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-indigo-600"
+                >
+                  <Mail className="h-3 w-3" />
+                  {card.socialsAndContact.generalEmail}
+                  {copiedKey === 'general-email' ? (
+                    <Check className="h-3 w-3 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                </button>
+              )}
+            </div>
           </div>
 
           {card.founderAndLeadership.length === 0 ? (
@@ -404,6 +432,21 @@ export function CompanyCard({
                           <span className="text-[11px] text-slate-400">No email listed</span>
                         )}
                         <EmailBadge source={leader.emailSource} />
+                        {leader.phone && (
+                          <button
+                            type="button"
+                            onClick={() => copyText(leader.phone!, `${copyId}-phone`)}
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200/70 hover:bg-emerald-100"
+                          >
+                            <Phone className="h-2.5 w-2.5" />
+                            {leader.phone}
+                            {copiedKey === `${copyId}-phone` ? (
+                              <Check className="h-2.5 w-2.5" />
+                            ) : (
+                              <Copy className="h-2.5 w-2.5 opacity-60" />
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -562,6 +605,69 @@ export function CompanyCard({
             </p>
           )}
         </div>
+
+        {/* 7-Step Sales & Marketing Funnel Strategy */}
+        {card.strategyAndAlignment.salesFunnel && card.strategyAndAlignment.salesFunnel.length > 0 && (
+          <div className="rounded-xl border border-indigo-200/90 bg-indigo-50/40 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-950">
+                <ListChecks className="h-3.5 w-3.5 text-indigo-600" />
+                7-Step Sales &amp; Marketing Funnel ({card.strategyAndAlignment.salesFunnel.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowFunnel((prev) => !prev)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50"
+              >
+                {showFunnel ? 'Hide Funnel' : 'View 7 Steps'}
+                {showFunnel ? (
+                  <ChevronUp className="h-3 w-3" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" />
+                )}
+              </button>
+            </div>
+
+            {showFunnel ? (
+              <ol className="mt-2.5 space-y-2">
+                {card.strategyAndAlignment.salesFunnel.map((step) => (
+                  <li
+                    key={step.stepNumber}
+                    className="rounded-lg border border-indigo-100 bg-white p-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="font-bold text-slate-900">
+                        {step.stepNumber}. {step.stageName}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1 text-[10px] font-medium">
+                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-700">
+                          {step.channel}
+                        </span>
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-800">
+                          {step.targetRole}
+                        </span>
+                      </div>
+                    </div>
+                    {step.goal && (
+                      <p className="mt-1 text-[11px] font-medium text-slate-600">
+                        Goal: {step.goal}
+                      </p>
+                    )}
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-700">
+                      {step.actionPlan}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-1.5 text-[11px] text-slate-600">
+                <strong className="text-slate-800">Step 1:</strong>{' '}
+                {card.strategyAndAlignment.salesFunnel[0].stageName} —{' '}
+                {card.strategyAndAlignment.salesFunnel[0].actionPlan}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Quality Feedback Learning Loop */}
         {onToggleFeedback && (

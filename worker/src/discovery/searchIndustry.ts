@@ -290,11 +290,55 @@ async function searchViaGoogleCse(
   return collectBalancedPages(buckets, limit, 'google_cse');
 }
 
+function matchesTargetCityHint(
+  text: string,
+  targetCity: string
+): boolean {
+  if (!targetCity) return true;
+  const normalizedTarget = targetCity.trim().toLowerCase();
+  const hay = text.toLowerCase();
+  if (hay.includes(normalizedTarget)) return true;
+
+  // Reject results whose verified Maps address explicitly belongs to another city
+  const otherCities = [
+    'chennai',
+    'bengaluru',
+    'bangalore',
+    'mumbai',
+    'delhi',
+    'gurgaon',
+    'gurugram',
+    'noida',
+    'hyderabad',
+    'pune',
+    'kolkata',
+    'ahmedabad',
+    'madurai',
+    'trichy',
+    'tiruchirappalli',
+    'salem',
+    'erode',
+    'tiruppur',
+    'kochi',
+    'berlin',
+    'london',
+    'new york',
+    'singapore',
+  ].filter((c) => c !== normalizedTarget);
+
+  if (otherCities.some((other) => hay.includes(other))) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * Queries Serper.dev Google Maps for real local businesses in the target city/country.
  */
 async function searchViaSerperMaps(
   fullQuery: string,
+  targetCity: string,
+  strictCity: boolean,
   limit: number,
   apiKey: string
 ): Promise<DiscoveredDomain[]> {
@@ -321,6 +365,12 @@ async function searchViaSerperMaps(
       };
       const items = (data.places || [])
         .filter((p) => p.website && !p.website.includes('google.com/goto'))
+        .filter((p) => {
+          if (!strictCity || !targetCity) return true;
+          const addressText = (p.address || '').trim();
+          if (!addressText) return true;
+          return matchesTargetCityHint(addressText, targetCity);
+        })
         .map((p) => ({
           link: p.website!,
           title: p.title || '',
@@ -357,11 +407,14 @@ async function searchViaSerperMaps(
 async function searchViaSerperWeb(
   fullQuery: string,
   locationLabel: string,
+  targetCity: string,
+  strictCity: boolean,
   limit: number,
   apiKey: string
 ): Promise<DiscoveredDomain[]> {
   const pages = [1, 2, 3];
-  const filteredQuery = `${fullQuery} -inurl:blog -"top 10" -"best " -site:researchgate.net -site:academia.edu -filetype:pdf`;
+  const cityBoost = strictCity && targetCity ? ` "${targetCity}"` : '';
+  const filteredQuery = `${fullQuery}${cityBoost} -inurl:blog -"top 10" -"best " -site:researchgate.net -site:academia.edu -filetype:pdf`;
   const responses = await Promise.allSettled(
     pages.map(async (page) => {
       const payload: Record<string, unknown> = { q: filteredQuery, page, num: 10 };
@@ -380,7 +433,12 @@ async function searchViaSerperWeb(
       const data = (await res.json()) as {
         organic?: Array<{ link: string; title?: string; snippet?: string }>;
       };
-      return { page, items: data.organic || [] };
+      const items = (data.organic || []).filter((item) => {
+        if (!strictCity || !targetCity) return true;
+        const text = `${item.title || ''} ${item.snippet || ''} ${item.link || ''}`;
+        return matchesTargetCityHint(text, targetCity);
+      });
+      return { page, items };
     })
   );
 
@@ -462,9 +520,10 @@ export async function searchIndustry(
 
   const city = (location?.city || '').trim();
   const country = (location?.country || '').trim();
+  const strictCity = Boolean(city) && location?.strictCity !== false;
   const locationPhrase = [city, country].filter(Boolean).join(' ');
   const locationLabel = formatLocationLabel(location);
-  const cacheKey = `industry:v5:${cleanQuery.toLowerCase()}:${city.toLowerCase()}:${country.toLowerCase()}:${limit}`;
+  const cacheKey = `industry:v6:${cleanQuery.toLowerCase()}:${city.toLowerCase()}:${country.toLowerCase()}:${strictCity ? 'strict' : 'broad'}:${limit}`;
 
   const cached = await getCachedValue<DiscoveredDomain[]>(cacheKey);
   if (cached && cached.length > 0) {
@@ -472,15 +531,27 @@ export async function searchIndustry(
   }
 
   const fullQuery = locationPhrase ? `${cleanQuery} ${locationPhrase}` : cleanQuery;
+  const candidatePoolLimit = strictCity ? Math.min(18, limit * 2) : limit;
   let domains: DiscoveredDomain[] = [];
 
   if (env.SERPER_API_KEY) {
     const hasLocation = Boolean(city || country);
+    const mapsQuery =
+      city && strictCity
+        ? `${cleanQuery} in ${city}${country ? `, ${country}` : ''}`
+        : fullQuery;
     const [mapsDomains, webDomains] = await Promise.all([
       hasLocation
-        ? searchViaSerperMaps(fullQuery, limit, env.SERPER_API_KEY).catch(() => [])
+        ? searchViaSerperMaps(mapsQuery, city, strictCity, candidatePoolLimit, env.SERPER_API_KEY).catch(() => [])
         : Promise.resolve([]),
-      searchViaSerperWeb(fullQuery, locationLabel, limit, env.SERPER_API_KEY).catch(() => []),
+      searchViaSerperWeb(
+        fullQuery,
+        locationLabel,
+        city,
+        strictCity,
+        candidatePoolLimit,
+        env.SERPER_API_KEY
+      ).catch(() => []),
     ]);
 
     const merged = new Map<string, DiscoveredDomain>();
@@ -488,7 +559,7 @@ export async function searchIndustry(
       if (!merged.has(item.domain)) {
         merged.set(item.domain, item);
       }
-      if (merged.size >= limit) break;
+      if (merged.size >= candidatePoolLimit) break;
     }
     domains = Array.from(merged.values());
   }

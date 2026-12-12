@@ -25,6 +25,7 @@ export type PipelineStatus =
 export interface SearchLocation {
   city?: string;
   country?: string;
+  strictCity?: boolean;
 }
 
 export interface OfferProfile {
@@ -58,10 +59,21 @@ export interface FounderLeader {
   whySelected?: string;
   email: string | null;
   emailSource: EmailSource;
+  phone?: string | null;
+  phoneSource?: 'maps_verified' | 'site_public' | 'not_found';
   verificationSource?: string | null;
   verifiedAt?: string | null;
   associationConfidence?: 'high' | 'medium' | 'low';
   linkedinUrl: string | null;
+}
+
+export interface SalesFunnelStep {
+  stepNumber: number;
+  stageName: string;
+  goal: string;
+  actionPlan: string;
+  channel: string;
+  targetRole: string;
 }
 
 export interface OpportunityScoreBreakdown {
@@ -98,6 +110,7 @@ export interface ScrapeProgressSummary {
   sitesScraped: number;
   pagesScraped: number;
   emailsFound: number;
+  phonesFound?: number;
   socialsFound: number;
   cardsReady: number;
   cacheHits: number;
@@ -127,6 +140,8 @@ export interface CompanyCardData {
   founderAndLeadership: FounderLeader[];
   socialsAndContact: {
     generalEmail: string | null;
+    phoneNumber?: string | null;
+    phoneNumbers?: string[];
     companyLinkedin: string | null;
     instagramUrl: string | null;
   };
@@ -140,6 +155,7 @@ export interface CompanyCardData {
     whyWeAlign: string[];
     potentialBlockers: string[];
     suggestedPitch: string;
+    salesFunnel?: SalesFunnelStep[];
   };
   outreachDrafts?: OutreachDrafts | null;
   scrapeMeta?: ScrapeMeta;

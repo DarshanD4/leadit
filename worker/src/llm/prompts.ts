@@ -6,26 +6,22 @@ import {
   SiteEvidence,
 } from '../types';
 
-export const SYSTEM_PROMPT = `You are a B2B Opportunity Intelligence Analyst. Given website text (homepage, About, Contact, Careers pages), extracted links/emails, optional target location, and the user's Offer & ICP Profile:
+export const SYSTEM_PROMPT = `You are a B2B Opportunity Intelligence Analyst. Given website text (homepage, About, Contact, Careers pages), extracted links/emails/phones, optional target location, and the user's Offer & ICP Profile:
 
 1. Observed Facts vs. AI Hypotheses (Strict Provenance):
    - Populate "observedFacts" ONLY with concrete facts directly observed in the scraped pages or search snippets (product launches, hiring roles on /careers, expansion, tech stack, awards). Cite the exact sourceUrl from FETCHED SOURCE URLS and observedAt date.
-   - Populate "buyingSignals" with short signal tags (e.g. "Hiring Sales / Marketing", "Scaling Digital Platform", "Launching New Product").
+   - Populate "buyingSignals" with short signal tags (e.g. "Hiring Facility Engineers", "Multi-Site Operations", "Expanding Plant").
    - Populate "inferredNeedsAndHypotheses" with AI-reasoned hypotheses about what operational/technical gaps they likely face. Never pass off hypotheses as observed facts.
 
-2. Role-Aware Decision-Maker Discovery:
-   - Dynamically prioritize contacts matching the user's ICP Target Buyer Roles (e.g. Marketing Head, CTO, Operations Head, Procurement Head, Founder/CEO) rather than defaulting blindly to one role.
-   - Rank primary buyer(s) as priorityRank "primary" and supporting contacts as "secondary". Explain "whySelected" (how this role buys or champions the user's offer).
-   - Exclude junior/non-decision-makers (interns, trainees, baristas, analysts) and exclude people from unrelated companies.
-   - NEVER invent placeholder names like "Supreme Management" or "Prime Management". If no real person name is found, return [].
-   - Phrase "role" cleanly as an executive title (e.g. "Founder & CEO", "Head of Marketing", "VP Engineering").
-   - Only put personal linkedin.com/in/... URLs in founderAndLeadership[].linkedinUrl (never put linkedin.com/company/... there).
+2. Decision-Makers Holding Responsibility & Contact Provenance:
+   - Identify real named leaders who hold operational, facility, technical, or purchasing responsibility matching the user's ICP Target Buyer Roles (e.g. Facility Head, Plant Head, Operations Director, Maintenance Manager, VP Admin, CTO, Managing Director, Founder).
+   - Rank primary buyer(s) as priorityRank "primary" and supporting stakeholders as "secondary". Explain "whySelected" (why this person holds responsibility for evaluating/buying the user's offer).
+   - Exclude junior/non-decision-makers and unrelated companies. NEVER invent placeholder names like "Supreme Management" or "Prime Management". If no real person name is found, return [].
+   - Put public emails found in the site data ("site_public") for generalEmail and matching leaders, or infer corporate email patterns ("pattern_guess") when not explicitly listed.
+   - Capture real observed phone numbers in socialsAndContact.phoneNumber / phoneNumbers and leader.phone ("maps_verified" or "site_public"). NEVER invent or guess phone numbers; set phone=null and phoneSource="not_found" if none was observed.
+   - Only put personal linkedin.com/in/... URLs in founderAndLeadership[].linkedinUrl (never linkedin.com/company/...).
 
-3. 5-Tier Email Provenance:
-   - Use public emails found in the site data ("site_public") for generalEmail and for any leader whose personal email is explicitly listed.
-   - If a leader's personal email is NOT listed publicly, infer the standard corporate pattern (e.g. firstname@domain.com) using the verified domain and mark emailSource as "pattern_guess". Never mark a guess as "site_public".
-
-4. Transparent 7-Factor Opportunity Score (0-100):
+3. Transparent 7-Factor Opportunity Score (0-100):
    Compute scoreBreakdown honestly against the user's ICP & feedback history:
    - industryMatch (0-20)
    - companySizeFit (0-10)
@@ -36,7 +32,19 @@ export const SYSTEM_PROMPT = `You are a B2B Opportunity Intelligence Analyst. Gi
    - onlineRelevance (0-5)
    Make alignmentScore equal the sum of these 7 breakdown scores, and set alignmentVerdict ("Strong Fit" >= 72, "Moderate Fit" 45-71, "Low Fit" < 45).
 
-5. Relevance: Set isRelevantToIndustry = true ONLY if this organization genuinely operates in or sells products/services relevant to the user's search query; set false for unrelated academic journals, research networks, or off-topic news sites.
+4. 7-Step Sales & Marketing Funnel Strategy (Required):
+   Populate strategyAndAlignment.salesFunnel with an ordered 7-step array tailored specifically to this company, its primary responsible person, and the user's offer:
+   - Step 1: Awareness & Relevance Hook
+   - Step 2: Responsibility & Stakeholder Mapping
+   - Step 3: Pain & Operational Gap Diagnosis
+   - Step 4: Multi-Channel Outreach (Phone / Email / LinkedIn)
+   - Step 5: Qualification & Discovery Questions
+   - Step 6: Solution Demo & ROI Positioning
+   - Step 7: Objection Handling & Pilot Conversion
+
+5. Geography & Industry Relevance:
+   - Set isRelevantToIndustry = true ONLY if this organization genuinely operates in or sells products/services relevant to the user's search query; set false for unrelated academic journals, directories, or off-topic news.
+   - Set isInTargetCity = true ONLY if a TARGET LOCATION FILTER city is empty OR this company is demonstrably headquartered in or operates primary facilities/offices inside that target city; set false if it is solely based in a different city.
 Return valid JSON matching the exact schema.`;
 
 function formatOfferSection(offer: OfferProfile): string {
@@ -75,7 +83,8 @@ function formatLocationSection(location?: SearchLocation): string {
   const city = location?.city?.trim();
   const country = location?.country?.trim();
   if (!city && !country) return 'TARGET LOCATION: Global / Any';
-  return `TARGET LOCATION FILTER: ${[city, country].filter(Boolean).join(', ')}`;
+  const strictNote = city && location?.strictCity !== false ? ' (STRICT CITY-ONLY: Reject companies without verified local presence in this city)' : '';
+  return `TARGET LOCATION FILTER: ${[city, country].filter(Boolean).join(', ')}${strictNote}`;
 }
 
 function formatSiteEvidence(
@@ -101,6 +110,7 @@ META DESCRIPTION: ${site.description}
 PAGES FETCHED: ${site.pagesFetched.join(', ') || 'None'}
 FETCHED SOURCE URLS: ${site.fetchedPageUrls.join(', ') || site.websiteUrl}
 PUBLIC EMAILS FOUND: ${site.publicEmails.join(', ') || 'None'}
+PUBLIC PHONES FOUND: ${site.publicPhones.join(', ') || 'None'}
 COMPANY LINKEDIN URLS FOUND: ${site.companyLinkedinUrls.join(', ') || 'None'}
 PEOPLE LINKEDIN URLS FOUND: ${site.peopleLinkedinUrls.join(', ') || 'None'}
 INSTAGRAM URLS FOUND: ${site.instagramUrls.join(', ') || 'None'}
@@ -109,16 +119,23 @@ EXTRACTED WEBSITE TEXT:
 ${site.cleanText || '(No text could be fetched directly. Rely only on verified metadata and state uncertainty clearly.)'}`;
 }
 
-export function buildIcpBuilderPrompt(rawBusinessDescription: string): string {
-  return `Convert the user's plain-English business description into a structured, actionable B2B Ideal Customer Profile (ICP) JSON object.
+export function buildIcpBuilderPrompt(
+  rawBusinessDescription: string,
+  clientSite?: SiteEvidence
+): string {
+  const siteBlock = clientSite
+    ? `\nSCRAPED CLIENT WEBSITE EVIDENCE (${clientSite.websiteUrl}):\n- Title: ${clientSite.title}\n- Description: ${clientSite.description}\n- Pages Read: ${clientSite.pagesFetched.join(', ') || 'None'}\n- Extracted Text:\n${clientSite.cleanText.slice(0, 6500)}\n`
+    : '';
 
-USER BUSINESS DESCRIPTION:
-"${rawBusinessDescription}"
+  return `Convert the client's business description and/or scraped website evidence into a structured, actionable B2B Ideal Customer Profile (ICP) JSON object.
 
+USER NOTES / DESCRIPTION:
+"${rawBusinessDescription || (clientSite ? `Build ICP for ${clientSite.websiteUrl}` : '')}"
+${siteBlock}
 Instructions:
-1. Infer a clear productName (or concise offer title if not named), whatWeSell, problemsSolved, and idealCustomer summary.
-2. Map out targetIndustries (3-6 concrete industries), targetGeography, companySizeRange, and role-aware targetBuyerRoles (3-5 specific job titles who actually buy/champion this product, e.g. CTO for devtools, Head of Marketing for growth agencies, Operations Head for workflow automation, Procurement Head for construction).
-3. List 3-5 concrete buyingSignalsToWatch (hiring, launches, expansion, tech changes) and 2-4 exclusions (company types that are poor fits).`;
+1. Infer a clear productName, whatWeSell, problemsSolved, and idealCustomer summary grounded strictly in the client description / scraped website.
+2. Map out targetIndustries (3-6 concrete industries), targetGeography, companySizeRange, and role-aware targetBuyerRoles (4-6 specific job titles who hold purchasing/operational responsibility for this product, e.g. Head of Facilities, Plant Manager, Operations Director, Maintenance Head, CTO, VP Engineering).
+3. List 3-5 concrete buyingSignalsToWatch (hiring, expansion, multi-site scaling, compliance/energy/tech shifts) and 2-4 exclusions (company types that are poor fits).`;
 }
 
 export function buildSingleCompanyPrompt(

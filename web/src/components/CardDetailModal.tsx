@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { ListChecks, Mail, Phone, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { normalizePipelineStatus } from '../hooks/useSavedCards';
 import { CompanyCardData, PipelineStatus } from '../lib/types';
@@ -47,8 +47,8 @@ export function CardDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-xs">
+      <div className="my-6 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">{card.companyName}</h2>
@@ -65,6 +65,62 @@ export function CardDetailModal({
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {(card.socialsAndContact.phoneNumber || card.socialsAndContact.generalEmail) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            {card.socialsAndContact.phoneNumber && (
+              <a
+                href={`tel:${card.socialsAndContact.phoneNumber}`}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800 ring-1 ring-emerald-200"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                {card.socialsAndContact.phoneNumber}
+              </a>
+            )}
+            {card.socialsAndContact.generalEmail && (
+              <a
+                href={`mailto:${card.socialsAndContact.generalEmail}`}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 font-medium text-indigo-800 ring-1 ring-indigo-200"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                {card.socialsAndContact.generalEmail}
+              </a>
+            )}
+          </div>
+        )}
+
+        {card.strategyAndAlignment.salesFunnel &&
+          card.strategyAndAlignment.salesFunnel.length > 0 && (
+            <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5">
+              <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-indigo-950">
+                <ListChecks className="h-4 w-4 text-indigo-600" />
+                7-Step Sales &amp; Marketing Funnel Strategy
+              </h3>
+              <ol className="mt-2.5 space-y-2">
+                {card.strategyAndAlignment.salesFunnel.map((step) => (
+                  <li
+                    key={step.stepNumber}
+                    className="rounded-lg border border-indigo-100 bg-white p-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="font-semibold text-slate-900">
+                        {step.stepNumber}. {step.stageName}
+                      </span>
+                      <span className="text-[10px] font-medium text-indigo-700">
+                        {step.channel} · {step.targetRole}
+                      </span>
+                    </div>
+                    {step.goal && (
+                      <p className="mt-0.5 text-[11px] font-medium text-slate-600">
+                        Goal: {step.goal}
+                      </p>
+                    )}
+                    <p className="mt-0.5 text-[11px] text-slate-700">{step.actionPlan}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
 
         <div className="mt-5 space-y-4">
           <div>

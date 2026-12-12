@@ -19,6 +19,38 @@ function isValidPublicEmail(email: string): boolean {
   return !EMAIL_IGNORE_PATTERNS.some((pattern) => pattern.test(clean));
 }
 
+function normalizePhone(raw: string): string | null {
+  const cleaned = raw
+    .replace(/^tel:/i, '')
+    .split('?')[0]
+    .replace(/[\u00A0\s]+/g, ' ')
+    .trim();
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 15) return null;
+  if (/^(\d)\1+$/.test(digits)) return null;
+  // Filter obvious date/year-like strings e.g. 20242025 or 01012025
+  if (/^(19|20)\d{6}$/.test(digits)) return null;
+  return cleaned.length > 22 ? digits : cleaned;
+}
+
+function extractPhonesFromText(text: string): string[] {
+  const found: string[] = [];
+  const patterns = [
+    /(?:\+?\d{1,3}[\s.-]?)?\(?\d{3,5}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}/g,
+    /(?:\+91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}\b/g,
+    /\b04\d{2}[\s.-]?\d{6,7}\b/g,
+  ];
+  for (const regex of patterns) {
+    const matches = text.match(regex);
+    if (!matches) continue;
+    for (const m of matches) {
+      const norm = normalizePhone(m);
+      if (norm) found.push(norm);
+    }
+  }
+  return Array.from(new Set(found)).slice(0, 8);
+}
+
 function normalizeSocialUrl(raw: string): string | null {
   try {
     const parsed = new URL(raw);
@@ -107,6 +139,7 @@ function parsePageHtml(
     descriptions: string[];
     jsonLdParts: string[];
     emails: Set<string>;
+    phones: Set<string>;
     companyLinkedin: Set<string>;
     peopleLinkedin: Set<string>;
     instagram: Set<string>;
@@ -135,6 +168,9 @@ function parsePageHtml(
     const raw = $(el).text().trim();
     if (raw && raw.length < 4000) {
       acc.jsonLdParts.push(raw);
+      for (const p of extractPhonesFromText(raw)) {
+        acc.phones.add(p);
+      }
     }
   });
 
@@ -147,6 +183,14 @@ function parsePageHtml(
       const candidate = href.slice(7).split('?')[0].trim();
       if (isValidPublicEmail(candidate)) {
         acc.emails.add(candidate.toLowerCase());
+      }
+      return;
+    }
+
+    if (lower.startsWith('tel:')) {
+      const phone = normalizePhone(href);
+      if (phone) {
+        acc.phones.add(phone);
       }
       return;
     }
@@ -220,6 +264,10 @@ function parsePageHtml(
       }
     }
   }
+
+  for (const phone of extractPhonesFromText(cleanPageText)) {
+    acc.phones.add(phone);
+  }
 }
 
 function stripLegalSuffixes(name: string): string {
@@ -242,6 +290,7 @@ async function enrichViaSerper(
   peopleLinkedin: string[];
   instagram: string[];
   emails: string[];
+  phones: string[];
   sourceUrls: string[];
 }> {
   const cleanName = stripLegalSuffixes(companyName) || domain.split('.')[0];
@@ -254,19 +303,26 @@ async function enrichViaSerper(
   const customRoles = (targetBuyerRoles || [])
     .map((r) => r.trim())
     .filter(Boolean)
-    .slice(0, 3);
+    .slice(0, 4);
   const roleTerms = Array.from(
-    new Set(['"Founder"', '"Co-Founder"', '"CEO"', '"Managing Director"', ...customRoles.map((r) => `"${r}"`)])
+    new Set([
+      ...customRoles.map((r) => `"${r}"`),
+      '"Director"',
+      '"Head"',
+      '"Manager"',
+      '"Founder"',
+      '"CEO"',
+    ])
   )
     .slice(0, 6)
     .join(' OR ');
 
   const loc = [location?.city?.trim(), location?.country?.trim()].filter(Boolean).join(' ');
   const queries = [
-    `site:${domain} (about OR team OR careers OR founder OR contact)`,
+    `site:${domain} (about OR team OR leadership OR contact OR phone OR careers)`,
     `site:linkedin.com/in ("${cleanName}" OR "${domain}") (${roleTerms}) ${loc}`.trim(),
     `site:linkedin.com/company "${cleanName}" ${loc}`.trim(),
-    `"@${domain}"`,
+    `"@${domain}" OR ("${cleanName}" ${loc} ("email" OR "phone" OR "contact"))`.trim(),
   ];
 
   const responses = await Promise.allSettled(
@@ -292,6 +348,7 @@ async function enrichViaSerper(
   const peopleLinkedin: string[] = [];
   const instagram: string[] = [];
   const emails: string[] = [];
+  const phones: string[] = [];
   const sourceUrls: string[] = [];
 
   for (const res of responses) {
@@ -324,13 +381,18 @@ async function enrichViaSerper(
 
       if (link) sourceUrls.push(link);
 
-      const foundEmails = `${item.title || ''} ${item.snippet || ''}`.match(
+      const combinedRaw = `${item.title || ''} ${item.snippet || ''}`;
+      const foundEmails = combinedRaw.match(
         /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g
       );
       if (foundEmails) {
         for (const em of foundEmails) {
           if (isValidPublicEmail(em)) emails.push(em.toLowerCase());
         }
+      }
+
+      for (const ph of extractPhonesFromText(combinedRaw)) {
+        phones.push(ph);
       }
 
       if (item.title || item.snippet) {
@@ -341,7 +403,7 @@ async function enrichViaSerper(
     }
   }
 
-  return { snippets, companyLinkedin, peopleLinkedin, instagram, emails, sourceUrls };
+  return { snippets, companyLinkedin, peopleLinkedin, instagram, emails, phones, sourceUrls };
 }
 
 /**
@@ -365,7 +427,7 @@ export async function extractSite(
   const maxBytes = deepMode ? 3 * 1024 * 1024 : 1500 * 1024;
   const maxChars = options.maxChars ?? (deepMode ? 9500 : 3200);
   const roleTag = (options.targetBuyerRoles || []).slice(0, 2).join(',').toLowerCase();
-  const cacheKey = `site:v10:${domain}:${deepMode ? 'deep' : 'fast'}:${roleTag}`;
+  const cacheKey = `site:v11:${domain}:${deepMode ? 'deep' : 'fast'}:${roleTag}`;
   const observedAt = new Date().toISOString().slice(0, 10);
 
   const cached = await getCachedValue<SiteEvidence>(cacheKey);
@@ -383,6 +445,7 @@ export async function extractSite(
     descriptions: [] as string[],
     jsonLdParts: [] as string[],
     emails: new Set<string>(),
+    phones: new Set<string>(),
     companyLinkedin: new Set<string>(),
     peopleLinkedin: new Set<string>(),
     instagram: new Set<string>(),
@@ -473,6 +536,7 @@ export async function extractSite(
       for (const u of enriched.peopleLinkedin) acc.peopleLinkedin.add(u);
       for (const u of enriched.instagram) acc.instagram.add(u);
       for (const em of enriched.emails) acc.emails.add(em);
+      for (const ph of enriched.phones) acc.phones.add(ph);
       for (const src of enriched.sourceUrls) acc.fetchedPageUrls.add(src);
     }
   }
@@ -484,6 +548,7 @@ export async function extractSite(
     description: acc.descriptions[0] || '',
     jsonLdSummary: acc.jsonLdParts.slice(0, 2).join('\n').slice(0, 1500),
     publicEmails: Array.from(acc.emails).slice(0, 10),
+    publicPhones: Array.from(acc.phones).slice(0, 8),
     companyLinkedinUrls: Array.from(acc.companyLinkedin).slice(0, 5),
     peopleLinkedinUrls: Array.from(acc.peopleLinkedin).slice(0, 10),
     instagramUrls: Array.from(acc.instagram).slice(0, 5),

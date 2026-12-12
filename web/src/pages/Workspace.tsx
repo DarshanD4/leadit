@@ -40,6 +40,7 @@ export function Workspace() {
   const [query, setQuery] = useState('');
   const [city, setCity] = useState('');
   const [country, setCountry] = useState('');
+  const [strictCity, setStrictCity] = useState(true);
   const [searching, setSearching] = useState(false);
   const [scrapeSummary, setScrapeSummary] = useState<ScrapeProgressSummary | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -82,6 +83,7 @@ export function Workspace() {
       sitesScraped: 0,
       pagesScraped: 0,
       emailsFound: 0,
+      phonesFound: 0,
       socialsFound: 0,
       cardsReady: 0,
       cacheHits: 0,
@@ -92,6 +94,7 @@ export function Workspace() {
     const location = {
       city: activeCity || undefined,
       country: activeCountry || undefined,
+      strictCity: activeCity ? strictCity : undefined,
     };
     const locationLabel = [activeCity, activeCountry].filter(Boolean).join(', ');
 
@@ -223,6 +226,7 @@ export function Workspace() {
           query={query}
           city={city}
           country={country}
+          strictCity={strictCity}
           loading={searching}
           scrapeSummary={scrapeSummary}
           offerProfile={offerProfile}
@@ -235,6 +239,7 @@ export function Workspace() {
           onQueryChange={setQuery}
           onCityChange={setCity}
           onCountryChange={setCountry}
+          onStrictCityChange={setStrictCity}
           onSubmit={() => void runSearch()}
           onRunCampaign={handleRunCampaign}
           onFillSampleOffer={fillSampleOffer}

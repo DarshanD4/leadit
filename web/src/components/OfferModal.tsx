@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2, Loader2, Sparkles, Wand2, X } from 'lucide-react';
+import { CheckCircle2, Globe, Loader2, Sparkles, Wand2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -62,6 +62,7 @@ export function OfferModal({ isOpen, initialOffer, onClose, onSave }: OfferModal
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
   const [generatingIcp, setGeneratingIcp] = useState(false);
+  const [clientUrl, setClientUrl] = useState('');
   const [savedToast, setSavedToast] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
@@ -82,6 +83,7 @@ export function OfferModal({ isOpen, initialOffer, onClose, onSave }: OfferModal
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       reset(profileToForm(initialOffer));
+      setClientUrl('');
       setError(null);
       setSavedToast(false);
     }
@@ -91,15 +93,19 @@ export function OfferModal({ isOpen, initialOffer, onClose, onSave }: OfferModal
   if (!isOpen) return null;
 
   const handleGenerateIcp = async () => {
-    if (!user || !rawDesc || rawDesc.trim().length < 10) {
-      setError('Describe your business in at least 10 characters to generate an ICP.');
+    const desc = (rawDesc || '').trim();
+    const url = clientUrl.trim();
+    if (!user || (!url && desc.length < 10)) {
+      setError(
+        'Enter a client website URL (e.g., https://www.profim360.com/) or describe the business in at least 10 characters.'
+      );
       return;
     }
     setGeneratingIcp(true);
     setError(null);
     try {
       const token = await user.getIdToken();
-      const icp = await generateIcpFromBusiness(rawDesc.trim(), token);
+      const icp = await generateIcpFromBusiness(desc, token, url || undefined);
       reset(profileToForm(icp));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate ICP');
@@ -160,15 +166,26 @@ export function OfferModal({ isOpen, initialOffer, onClose, onSave }: OfferModal
         </div>
 
         {/* Natural-Language Business-to-ICP Builder */}
-        <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
+        <div className="mt-4 space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
           <label className="block text-xs font-semibold text-indigo-950">
-            Natural-Language Business-to-ICP Builder
+            Client Website URL or Plain-English ICP Builder
           </label>
+          <div className="relative">
+            <Globe className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="url"
+              value={clientUrl}
+              onChange={(e) => setClientUrl(e.target.value)}
+              placeholder="Client website URL (e.g., https://www.profim360.com/)"
+              aria-label="Client website URL"
+              className="w-full rounded-xl border border-indigo-200 bg-white py-2 pr-3 pl-8 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
           <textarea
             {...register('rawBusinessDescription')}
             rows={2}
-            placeholder='e.g., "I sell AI-powered WhatsApp chatbots to real estate developers and D2C brands in Tamil Nadu to capture inbound leads and automate follow-ups."'
-            className="mt-1.5 w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+            placeholder='Optional notes or pitch (e.g., "Target facility managers & manufacturing plants in Coimbatore alone.")'
+            className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-indigo-700">

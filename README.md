@@ -99,8 +99,11 @@ Building a live web intelligence app against real websites surfaced several prac
 │        └─ prompts.ts            # ICP builder, 7-factor scoring, & outreach prompts
 └─ web/                           # React frontend
    ├─ vercel.json                 # Vercel SPA rewrite rules for React Router
+   ├─ index.html                  # App title + Leadit SVG/PNG browser tab favicons
    ├─ .env.example
+   ├─ public/                     # Custom Leadit app icon & favicons (leadit-icon.png, favicon.svg, favicon.png)
    └─ src/
+      ├─ index.css                # Locked Cloud Lavender 4-pastel palette + elevated field depth
       ├─ lib/                     # firebase.ts, api.ts (NDJSON stream), csv.ts, googleSheets.ts, types.ts
       ├─ hooks/                   # useAuth.tsx, useOfferProfile.ts, useSavedCards.ts, useCampaigns.ts, useDailyQuota.ts, useSenderIdentity.ts
       ├─ pages/                   # Login.tsx, Workspace.tsx, Profile.tsx, Legal.tsx
@@ -210,3 +213,6 @@ firebase deploy --only hosting
 * **Pitch Deck Added:** Created [Leadit_Pitch_Deck.pptx](Leadit_Pitch_Deck.pptx) (10-slide widescreen deck covering the problem, 7-step pipeline, dual-mode discovery, 7-factor scoring, Outreach Studio, CRM/Sheets sync, $0 stack architecture, and engineering challenges solved).
 * **Secrets & Git Hardening:** Expanded [.gitignore](.gitignore) to exclude `.env`, `.dev.vars`, `*.pem`, `*.key`, `*service-account*.json`, `*credentials*.json`, and Office temp lock files (`~$*`) while keeping `.env.example` and `.dev.vars.example` templates tracked; documented all APIs and setup steps.
 * **Cloudflare Worker & Vercel Deployment:** Deployed `leadit-worker` to `https://leadit-worker.leadit-ai.workers.dev` with `GEMINI_API_KEY` and `SERPER_API_KEY` stored as Wrangler secrets, added [web/vercel.json](web/vercel.json) SPA rewrites, and configured CORS in [worker/wrangler.toml](worker/wrangler.toml) for `https://leadit-kappa.vercel.app`.
+* **Locked Cloud Lavender 4-Pastel UI & Elevated Fields:** Standardized the entire app on a single non-customizable Apollo-inspired 4-pastel palette (`Cloud Lavender #C2B4F7`, `Sage Mint #BDE6CE`, `Apollo Butter #F7E17F`, and `Blush Peach #FDE0D4` on `#F3F1FA`) in [web/src/index.css](web/src/index.css), adding elevated borders, focus rings, and depth shadows to all inputs, selects, and cards.
+* **Custom Leadit App Icon & Browser Tab Favicons:** Generated and added [web/public/leadit-icon.png](web/public/leadit-icon.png), [web/public/favicon.png](web/public/favicon.png), and [web/public/favicon.svg](web/public/favicon.svg), wired into [web/index.html](web/index.html) (replacing the generic globe tab icon) and rendered inside [Navbar.tsx](web/src/components/Navbar.tsx) and [Login.tsx](web/src/pages/Login.tsx).
+* **User-Based Outreach Identity:** Wired signed-in user names and emails into [useSenderIdentity.ts](web/src/hooks/useSenderIdentity.ts), [OutreachDrawer.tsx](web/src/components/OutreachDrawer.tsx) (with inline sender editing and `mailto:` launch), and [Profile.tsx](web/src/pages/Profile.tsx).

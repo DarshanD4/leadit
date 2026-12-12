@@ -4,13 +4,15 @@ import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export function Login() {
-  const { user, loading, signInWithGoogle, signInWithEmail, signUpWithEmail } = useAuth();
+  const { user, loading, signInWithGoogle, signInWithEmail, signUpWithEmail, resetPassword } =
+    useAuth();
   const [isSignUp, setIsSignUp] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   if (!loading && user) {
     return <Navigate to="/" replace />;
@@ -18,11 +20,19 @@ export function Login() {
 
   const handleGoogle = async () => {
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     try {
       await signInWithGoogle();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed');
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed';
+      if (msg.includes('auth/invalid-credential')) {
+        setError(
+          'Google Sign-In returned auth/invalid-credential. Check that the Web Client Secret in Firebase Console (Authentication → Sign-in method → Google → Web SDK configuration) matches Google Cloud Console OAuth credentials, or sign in with Email/Password below.'
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -31,6 +41,7 @@ export function Login() {
   const handleEmailSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     try {
       if (isSignUp) {
@@ -40,6 +51,24 @@ export function Login() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      setError('Enter your email address above first, then click Forgot password.');
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      await resetPassword(email);
+      setNotice(`Password reset email sent to ${email.trim()}. Check your inbox/spam.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send password reset email');
     } finally {
       setSubmitting(false);
     }
@@ -129,9 +158,20 @@ export function Login() {
           </div>
 
           <div>
-            <label htmlFor="login-password" className="block text-xs font-medium text-slate-700">
-              Password
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="login-password" className="block text-xs font-medium text-slate-700">
+                Password
+              </label>
+              {!isSignUp && (
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  className="text-[11px] font-medium text-indigo-600 hover:underline"
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
             <input
               id="login-password"
               type="password"
@@ -143,6 +183,12 @@ export function Login() {
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             />
           </div>
+
+          {notice && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
+              {notice}
+            </div>
+          )}
 
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
