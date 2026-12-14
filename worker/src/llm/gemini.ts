@@ -23,10 +23,17 @@ import {
 
 const MODEL_FALLBACK_ORDER = [
   'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash',
+  'gemini-2.5-flash',
   'gemini-3.6-flash',
   'gemini-3.7-flash',
   'gemini-3.8-flash',
 ];
+
+const rateLimitedUntil = new Map<string, number>();
 
 async function generateJsonWithFallback(params: {
   apiKey: string;
@@ -37,12 +44,16 @@ async function generateJsonWithFallback(params: {
   temperature: number;
 }): Promise<string> {
   const ai = new GoogleGenAI({ apiKey: params.apiKey });
-  const candidates = [
+  const now = Date.now();
+  const allOrdered = [
     params.preferredModel,
     ...MODEL_FALLBACK_ORDER.filter((m) => m !== params.preferredModel),
   ];
+  const available = allOrdered.filter((m) => (rateLimitedUntil.get(m) || 0) <= now);
+  const candidates = (available.length > 0 ? available : allOrdered).slice(0, 4);
 
   let lastError: unknown = null;
+  let sawQuotaLimit = false;
 
   for (const model of candidates) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -70,6 +81,10 @@ async function generateJsonWithFallback(params: {
       if (timer) clearTimeout(timer);
       lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota exceeded')) {
+        sawQuotaLimit = true;
+        rateLimitedUntil.set(model, Date.now() + 10 * 60 * 1000);
+      }
       const isRetryable =
         msg.includes('503') ||
         msg.includes('timeout') ||
@@ -82,6 +97,12 @@ async function generateJsonWithFallback(params: {
         throw err;
       }
     }
+  }
+
+  if (sawQuotaLimit) {
+    throw new Error(
+      'Gemini free-tier request limit reached temporarily across fallback models. Please wait a minute or try again shortly.'
+    );
   }
 
   throw lastError instanceof Error
@@ -776,11 +797,30 @@ export async function analyzeIndustryBatch(params: {
 
   const itemByDomain = new Map(params.items.map((item) => [item.domain, item]));
 
-  const enforceStrictCity = Boolean(params.location?.city?.trim()) && params.location?.strictCity !== false;
+  const targetCity = (params.location?.city || '').trim().toLowerCase();
+  const targetCountry = (params.location?.country || '').trim().toLowerCase();
+  const enforceStrictCity = Boolean(targetCity) && params.location?.strictCity !== false;
+  const isIndiaSearch =
+    targetCountry === 'india' ||
+    targetCountry === 'in' ||
+    targetCity === 'coimbatore';
 
   return rawCards
     .filter((raw) => raw.isRelevantToIndustry !== false)
-    .filter((raw) => !enforceStrictCity || raw.isInTargetCity !== false)
+    .filter((raw) => {
+      if (!enforceStrictCity) return true;
+      if (raw.isInTargetCity === false) return false;
+      const hq = (raw.stats?.headquarters || '').toLowerCase();
+      if (
+        isIndiaSearch &&
+        /\b(uae|united arab emirates|dubai|abu dhabi|sharjah|qatar|doha|saudi|oman|singapore|usa|united states|uk|london|germany|australia|canada)\b/i.test(
+          hq
+        )
+      ) {
+        return false;
+      }
+      return true;
+    })
     .map((raw, idx) => {
       const fallbackItem = params.items[idx] || params.items[0];
       const matchedDomain =

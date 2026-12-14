@@ -283,7 +283,8 @@ async function enrichViaSerper(
   companyName: string,
   location: SearchLocation | undefined,
   targetBuyerRoles: string[] | undefined,
-  serperApiKey: string
+  serperApiKey: string,
+  deepMode: boolean
 ): Promise<{
   snippets: string[];
   companyLinkedin: string[];
@@ -318,12 +319,17 @@ async function enrichViaSerper(
     .join(' OR ');
 
   const loc = [location?.city?.trim(), location?.country?.trim()].filter(Boolean).join(' ');
-  const queries = [
-    `site:${domain} (about OR team OR leadership OR contact OR phone OR careers)`,
-    `site:linkedin.com/in ("${cleanName}" OR "${domain}") (${roleTerms}) ${loc}`.trim(),
-    `site:linkedin.com/company "${cleanName}" ${loc}`.trim(),
-    `"@${domain}" OR ("${cleanName}" ${loc} ("email" OR "phone" OR "contact"))`.trim(),
-  ];
+  // Keep batch enrichment to 1 subrequest so Worker stays safely below CF 50-subrequest cap
+  const queries = deepMode
+    ? [
+        `site:${domain} (about OR team OR leadership OR contact OR phone OR careers)`,
+        `site:linkedin.com/in ("${cleanName}" OR "${domain}") (${roleTerms}) ${loc}`.trim(),
+        `site:linkedin.com/company "${cleanName}" ${loc}`.trim(),
+        `"@${domain}" OR ("${cleanName}" ${loc} ("email" OR "phone" OR "contact"))`.trim(),
+      ]
+    : [
+        `(site:${domain} OR "${cleanName}") (${roleTerms} OR "contact" OR "phone" OR "@${domain}") ${loc}`.trim(),
+      ];
 
   const responses = await Promise.allSettled(
     queries.map(async (q, queryIdx) => {
@@ -333,7 +339,7 @@ async function enrichViaSerper(
           'X-API-KEY': serperApiKey,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ q, num: queryIdx === 1 ? 8 : 5 }),
+        body: JSON.stringify({ q, num: deepMode && queryIdx === 1 ? 8 : 5 }),
       });
       if (!res.ok) return { queryIdx, items: [] };
       const data = (await res.json()) as {
@@ -427,7 +433,7 @@ export async function extractSite(
   const maxBytes = deepMode ? 3 * 1024 * 1024 : 1500 * 1024;
   const maxChars = options.maxChars ?? (deepMode ? 9500 : 3200);
   const roleTag = (options.targetBuyerRoles || []).slice(0, 2).join(',').toLowerCase();
-  const cacheKey = `site:v11:${domain}:${deepMode ? 'deep' : 'fast'}:${roleTag}`;
+  const cacheKey = `site:v12:${domain}:${deepMode ? 'deep' : 'fast'}:${roleTag}`;
   const observedAt = new Date().toISOString().slice(0, 10);
 
   const cached = await getCachedValue<SiteEvidence>(cacheKey);
@@ -480,36 +486,35 @@ export async function extractSite(
     const baseOrigin = websiteUrl.replace(/\/$/, '');
     const secondaryPaths = new Set<string>();
 
-    const aboutCandidates = Array.from(acc.discoveredAboutUrls).slice(0, deepMode ? 2 : 1);
-    if (aboutCandidates.length > 0) {
-      for (const p of aboutCandidates) secondaryPaths.add(p);
-    } else {
-      secondaryPaths.add('/about');
-      if (deepMode) secondaryPaths.add('/about-us');
-    }
-
-    const contactCandidates = Array.from(acc.discoveredContactUrls).slice(0, 1);
-    if (contactCandidates.length > 0) {
-      secondaryPaths.add(contactCandidates[0]);
-    } else if (deepMode || acc.emails.size === 0) {
-      secondaryPaths.add('/contact');
-    }
-
     if (deepMode) {
-      const careerCandidates = Array.from(acc.discoveredCareerUrls).slice(0, 1);
-      if (careerCandidates.length > 0) {
-        secondaryPaths.add(careerCandidates[0]);
+      const aboutCandidates = Array.from(acc.discoveredAboutUrls).slice(0, 2);
+      if (aboutCandidates.length > 0) {
+        for (const p of aboutCandidates) secondaryPaths.add(p);
       } else {
-        secondaryPaths.add('/careers');
+        secondaryPaths.add('/about');
+        secondaryPaths.add('/about-us');
       }
+
+      const contactCandidates = Array.from(acc.discoveredContactUrls).slice(0, 1);
+      secondaryPaths.add(contactCandidates[0] || '/contact');
+
+      const careerCandidates = Array.from(acc.discoveredCareerUrls).slice(0, 1);
+      secondaryPaths.add(careerCandidates[0] || '/careers');
+    } else {
+      // Fast batch mode: pick at most 1 secondary page (Contact or About) to stay safely within CF 50 subrequests
+      const contactCandidate = Array.from(acc.discoveredContactUrls)[0];
+      const aboutCandidate = Array.from(acc.discoveredAboutUrls)[0];
+      secondaryPaths.add(contactCandidate || aboutCandidate || '/contact');
     }
 
     const subResults = await Promise.allSettled(
-      Array.from(secondaryPaths).map(async (path) => {
-        const fullUrl = `${baseOrigin}${path}`;
-        const fetched = await fetchLimitedHtml(fullUrl, timeoutMs, maxBytes);
-        return { path, fullUrl: fetched?.finalUrl || fullUrl, html: fetched?.html || null };
-      })
+      Array.from(secondaryPaths)
+        .slice(0, deepMode ? 4 : 1)
+        .map(async (path) => {
+          const fullUrl = `${baseOrigin}${path}`;
+          const fetched = await fetchLimitedHtml(fullUrl, timeoutMs, maxBytes);
+          return { path, fullUrl: fetched?.finalUrl || fullUrl, html: fetched?.html || null };
+        })
     );
 
     for (const item of subResults) {
@@ -521,13 +526,17 @@ export async function extractSite(
 
   const rawTextLength = acc.textChunks.join(' ').length;
 
-  if (options.serperApiKey && (deepMode || rawTextLength < 400)) {
+  if (
+    options.serperApiKey &&
+    (deepMode || rawTextLength < 450 || (acc.emails.size === 0 && acc.phones.size === 0))
+  ) {
     const enriched = await enrichViaSerper(
       domain,
       options.companyName || acc.titles[0] || domain,
       options.location,
       options.targetBuyerRoles,
-      options.serperApiKey
+      options.serperApiKey,
+      deepMode
     ).catch(() => null);
 
     if (enriched) {

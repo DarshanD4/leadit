@@ -42,9 +42,9 @@ export const SYSTEM_PROMPT = `You are a B2B Opportunity Intelligence Analyst. Gi
    - Step 6: Solution Demo & ROI Positioning
    - Step 7: Objection Handling & Pilot Conversion
 
-5. Geography & Industry Relevance:
+5. Geography & Industry Relevance (STRICT):
    - Set isRelevantToIndustry = true ONLY if this organization genuinely operates in or sells products/services relevant to the user's search query; set false for unrelated academic journals, directories, or off-topic news.
-   - Set isInTargetCity = true ONLY if a TARGET LOCATION FILTER city is empty OR this company is demonstrably headquartered in or operates primary facilities/offices inside that target city; set false if it is solely based in a different city.
+   - Set isInTargetCity = true ONLY if TARGET LOCATION FILTER city is empty OR this company is physically headquartered in or operates a verified local plant/branch inside that target city/immediate metro (~40km radius, matching the target country). Set isInTargetCity = false for ANY company in UAE, Dubai, Middle East, USA, Europe, or other distant cities/countries outside the target city!
 Return valid JSON matching the exact schema.`;
 
 function formatOfferSection(offer: OfferProfile): string {

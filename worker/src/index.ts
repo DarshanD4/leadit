@@ -337,7 +337,7 @@ export default {
         const offerProfile = body.offerProfile;
 
         if (!wantsStream) {
-          const { domains } = await searchIndustry(industryQuery, location, 9, env);
+          const { domains } = await searchIndustry(industryQuery, location, 6, env);
           if (domains.length === 0) {
             return jsonResponse(
               {
@@ -404,7 +404,7 @@ export default {
           const { domains, fromCache: searchFromCache } = await searchIndustry(
             industryQuery,
             location,
-            9,
+            6,
             env
           );
 

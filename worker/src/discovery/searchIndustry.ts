@@ -290,22 +290,55 @@ async function searchViaGoogleCse(
   return collectBalancedPages(buckets, limit, 'google_cse');
 }
 
-function matchesTargetCityHint(
+function inferGlCode(country?: string, city?: string): string | undefined {
+  const c = (country || '').trim().toLowerCase();
+  const ct = (city || '').trim().toLowerCase();
+  if (c === 'india' || c === 'in' || (!c && /^(coimbatore|chennai|bengaluru|bangalore|mumbai|delhi|hyderabad|pune|kochi|madurai|salem|erode|tiruppur)$/.test(ct))) {
+    return 'in';
+  }
+  if (c === 'uae' || c === 'united arab emirates' || c === 'ae') return 'ae';
+  if (c === 'usa' || c === 'united states' || c === 'us') return 'us';
+  if (c === 'uk' || c === 'united kingdom' || c === 'gb') return 'gb';
+  if (c === 'singapore' || c === 'sg') return 'sg';
+  return undefined;
+}
+
+function matchesTargetLocation(
   text: string,
-  targetCity: string
+  targetCity: string,
+  targetCountry: string,
+  requireExplicitCity: boolean
 ): boolean {
   if (!targetCity) return true;
   const normalizedTarget = targetCity.trim().toLowerCase();
   const hay = text.toLowerCase();
-  if (hay.includes(normalizedTarget)) return true;
 
-  // Reject results whose verified Maps address explicitly belongs to another city
-  const otherCities = [
+  const isCoimbatore = normalizedTarget === 'coimbatore';
+  const containsTargetCity =
+    hay.includes(normalizedTarget) || (isCoimbatore && /\b641\d{3}\b/.test(hay));
+
+  // Block foreign countries/regions/TLDs when searching inside India (or mismatching country)
+  const normCountry = targetCountry.trim().toLowerCase();
+  const isIndiaTarget = normCountry === 'india' || normCountry === 'in' || isCoimbatore;
+  if (
+    isIndiaTarget &&
+    /(\b(uae|u\.a\.e|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|qatar|doha|saudi arabia|riyadh|jeddah|oman|muscat|bahrain|kuwait|singapore|malaysia|kuala lumpur|usa|united states|california|new york|texas|london|united kingdom|uk|germany|berlin|australia|sydney|melbourne|toronto|canada)\b|\+971|\+966|\+974|\+968|\.(ae|sa|qa|uk|de|au|ca|sg)\b)/i.test(
+      hay
+    )
+  ) {
+    return false;
+  }
+
+  // Reject results whose text explicitly specifies a distant Indian metro without mentioning targetCity
+  const otherIndianCities = [
     'chennai',
     'bengaluru',
     'bangalore',
     'mumbai',
+    'navi mumbai',
+    'thane',
     'delhi',
+    'new delhi',
     'gurgaon',
     'gurugram',
     'noida',
@@ -313,21 +346,30 @@ function matchesTargetCityHint(
     'pune',
     'kolkata',
     'ahmedabad',
+    'jaipur',
+    'surat',
+    'vadodara',
+    'indore',
+    'nagpur',
+    'kochi',
+    'ernakulam',
+    'thiruvananthapuram',
     'madurai',
     'trichy',
     'tiruchirappalli',
     'salem',
     'erode',
     'tiruppur',
-    'kochi',
-    'berlin',
-    'london',
-    'new york',
-    'singapore',
+    'hosur',
+    'visakhapatnam',
   ].filter((c) => c !== normalizedTarget);
 
-  if (otherCities.some((other) => hay.includes(other))) {
+  if (!containsTargetCity && otherIndianCities.some((other) => new RegExp(`\\b${other}\\b`, 'i').test(hay))) {
     return false;
+  }
+
+  if (requireExplicitCity) {
+    return containsTargetCity;
   }
   return true;
 }
@@ -338,20 +380,26 @@ function matchesTargetCityHint(
 async function searchViaSerperMaps(
   fullQuery: string,
   targetCity: string,
+  targetCountry: string,
+  locationLabel: string,
+  gl: string | undefined,
   strictCity: boolean,
   limit: number,
   apiKey: string
 ): Promise<DiscoveredDomain[]> {
-  const pages = [1, 2, 3];
+  const pages = [1, 2];
   const responses = await Promise.allSettled(
     pages.map(async (page) => {
+      const payload: Record<string, unknown> = { q: fullQuery, page };
+      if (gl) payload.gl = gl;
+      if (locationLabel) payload.location = locationLabel;
       const res = await fetch('https://google.serper.dev/maps', {
         method: 'POST',
         headers: {
           'X-API-KEY': apiKey,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ q: fullQuery, page }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) return { page, items: [] };
       const data = (await res.json()) as {
@@ -368,8 +416,8 @@ async function searchViaSerperMaps(
         .filter((p) => {
           if (!strictCity || !targetCity) return true;
           const addressText = (p.address || '').trim();
-          if (!addressText) return true;
-          return matchesTargetCityHint(addressText, targetCity);
+          const checkText = addressText || `${p.title || ''} ${p.website || ''}`;
+          return matchesTargetLocation(checkText, targetCity, targetCountry, Boolean(addressText));
         })
         .map((p) => ({
           link: p.website!,
@@ -402,22 +450,25 @@ async function searchViaSerperMaps(
 }
 
 /**
- * Queries Serper.dev Google Search across Pages 1, 2, and 3 in parallel.
+ * Queries Serper.dev Google Search across Pages 1 and 2 in parallel.
  */
 async function searchViaSerperWeb(
   fullQuery: string,
   locationLabel: string,
   targetCity: string,
+  targetCountry: string,
+  gl: string | undefined,
   strictCity: boolean,
   limit: number,
   apiKey: string
 ): Promise<DiscoveredDomain[]> {
-  const pages = [1, 2, 3];
+  const pages = [1, 2];
   const cityBoost = strictCity && targetCity ? ` "${targetCity}"` : '';
   const filteredQuery = `${fullQuery}${cityBoost} -inurl:blog -"top 10" -"best " -site:researchgate.net -site:academia.edu -filetype:pdf`;
   const responses = await Promise.allSettled(
     pages.map(async (page) => {
       const payload: Record<string, unknown> = { q: filteredQuery, page, num: 10 };
+      if (gl) payload.gl = gl;
       if (locationLabel) {
         payload.location = locationLabel;
       }
@@ -436,7 +487,7 @@ async function searchViaSerperWeb(
       const items = (data.organic || []).filter((item) => {
         if (!strictCity || !targetCity) return true;
         const text = `${item.title || ''} ${item.snippet || ''} ${item.link || ''}`;
-        return matchesTargetCityHint(text, targetCity);
+        return matchesTargetLocation(text, targetCity, targetCountry, false);
       });
       return { page, items };
     })
@@ -521,9 +572,13 @@ export async function searchIndustry(
   const city = (location?.city || '').trim();
   const country = (location?.country || '').trim();
   const strictCity = Boolean(city) && location?.strictCity !== false;
-  const locationPhrase = [city, country].filter(Boolean).join(' ');
-  const locationLabel = formatLocationLabel(location);
-  const cacheKey = `industry:v6:${cleanQuery.toLowerCase()}:${city.toLowerCase()}:${country.toLowerCase()}:${strictCity ? 'strict' : 'broad'}:${limit}`;
+  const gl = inferGlCode(country, city);
+  const locationPhrase = [city, country || (gl === 'in' ? 'India' : '')].filter(Boolean).join(' ');
+  const locationLabel = formatLocationLabel({
+    city: city || undefined,
+    country: country || (gl === 'in' ? 'India' : undefined),
+  });
+  const cacheKey = `industry:v7:${cleanQuery.toLowerCase()}:${city.toLowerCase()}:${country.toLowerCase()}:${strictCity ? 'strict' : 'broad'}:${limit}`;
 
   const cached = await getCachedValue<DiscoveredDomain[]>(cacheKey);
   if (cached && cached.length > 0) {
@@ -531,23 +586,35 @@ export async function searchIndustry(
   }
 
   const fullQuery = locationPhrase ? `${cleanQuery} ${locationPhrase}` : cleanQuery;
-  const candidatePoolLimit = strictCity ? Math.min(18, limit * 2) : limit;
+  // Cap candidate pool tightly to stay comfortably within Cloudflare Workers' 50-subrequest Free Plan limit
+  const candidatePoolLimit = Math.min(7, limit);
   let domains: DiscoveredDomain[] = [];
 
   if (env.SERPER_API_KEY) {
     const hasLocation = Boolean(city || country);
     const mapsQuery =
       city && strictCity
-        ? `${cleanQuery} in ${city}${country ? `, ${country}` : ''}`
+        ? `${cleanQuery} in ${city}${country ? `, ${country}` : gl === 'in' ? ', India' : ''}`
         : fullQuery;
     const [mapsDomains, webDomains] = await Promise.all([
       hasLocation
-        ? searchViaSerperMaps(mapsQuery, city, strictCity, candidatePoolLimit, env.SERPER_API_KEY).catch(() => [])
+        ? searchViaSerperMaps(
+            mapsQuery,
+            city,
+            country || (gl === 'in' ? 'India' : ''),
+            locationLabel,
+            gl,
+            strictCity,
+            candidatePoolLimit,
+            env.SERPER_API_KEY
+          ).catch(() => [])
         : Promise.resolve([]),
       searchViaSerperWeb(
         fullQuery,
         locationLabel,
         city,
+        country || (gl === 'in' ? 'India' : ''),
+        gl,
         strictCity,
         candidatePoolLimit,
         env.SERPER_API_KEY
