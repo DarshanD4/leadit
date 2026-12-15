@@ -424,7 +424,8 @@ export default {
           summary.activeLabel = `Found ${domains.length} websites across pages 1–3. Scraping HTML...`;
           emit({ type: 'progress', summary });
 
-          const groups = chunkArray(domains, 3);
+          // Score all up to 6 sites in a single Gemini Flash-Lite batch call to minimize API quota usage
+          const groups = chunkArray(domains, 6);
 
           await Promise.all(
             groups.map(async (group) => {

@@ -431,7 +431,7 @@ export async function extractSite(
   const deepMode = options.deepMode ?? true;
   const timeoutMs = options.timeoutMs ?? (deepMode ? 6500 : 4000);
   const maxBytes = deepMode ? 3 * 1024 * 1024 : 1500 * 1024;
-  const maxChars = options.maxChars ?? (deepMode ? 9500 : 3200);
+  const maxChars = options.maxChars ?? (deepMode ? 9000 : 2500);
   const roleTag = (options.targetBuyerRoles || []).slice(0, 2).join(',').toLowerCase();
   const cacheKey = `site:v12:${domain}:${deepMode ? 'deep' : 'fast'}:${roleTag}`;
   const observedAt = new Date().toISOString().slice(0, 10);

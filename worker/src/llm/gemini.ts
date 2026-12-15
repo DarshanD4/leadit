@@ -71,7 +71,7 @@ async function generateJsonWithFallback(params: {
           },
         }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`503 timeout waiting for ${model}`)), 14000);
+          timer = setTimeout(() => reject(new Error(`503 timeout waiting for ${model}`)), 18000);
         }),
       ]);
       if (timer) clearTimeout(timer);
@@ -747,19 +747,7 @@ export async function analyzeSingleCompany(params: {
   const parsed = JSON.parse(text) as RawCompanyCard;
   const card = hydrateCard(parsed, params.resolved.webId, params.site, params.resolved.logoUrl);
 
-  try {
-    card.outreachDrafts = await generateOutreachDrafts({
-      apiKey: params.apiKey,
-      model: params.model,
-      card,
-      offerProfile: params.offerProfile,
-      senderName: params.senderName,
-      senderEmail: params.senderEmail,
-    });
-  } catch {
-    card.outreachDrafts = null;
-  }
-
+  // Outreach drafts are generated on demand inside Outreach Studio to save 50% of Gemini calls
   return card;
 }
 
