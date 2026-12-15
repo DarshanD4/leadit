@@ -23,17 +23,18 @@ import {
 
 const MODEL_FALLBACK_ORDER = [
   'gemini-3.5-flash-lite',
-  'gemini-2.5-flash-lite',
   'gemini-3.1-flash-lite',
   'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite-preview',
   'gemini-3.5-flash',
-  'gemini-2.5-flash',
   'gemini-3.6-flash',
   'gemini-3.7-flash',
+  'gemini-flash-latest',
+  'gemini-3-flash-preview',
   'gemini-3.8-flash',
 ];
 
-const rateLimitedUntil = new Map<string, number>();
+const modelCooldownUntil = new Map<string, number>();
 
 async function generateJsonWithFallback(params: {
   apiKey: string;
@@ -49,7 +50,7 @@ async function generateJsonWithFallback(params: {
     params.preferredModel,
     ...MODEL_FALLBACK_ORDER.filter((m) => m !== params.preferredModel),
   ];
-  const available = allOrdered.filter((m) => (rateLimitedUntil.get(m) || 0) <= now);
+  const available = allOrdered.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
   const candidates = (available.length > 0 ? available : allOrdered).slice(0, 4);
 
   let lastError: unknown = null;
@@ -83,7 +84,10 @@ async function generateJsonWithFallback(params: {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota exceeded')) {
         sawQuotaLimit = true;
-        rateLimitedUntil.set(model, Date.now() + 10 * 60 * 1000);
+        const isDailyCap = /PerDay|limit:\s*20|free_tier_requests/i.test(msg);
+        modelCooldownUntil.set(model, Date.now() + (isDailyCap ? 10 * 60 * 1000 : 45 * 1000));
+      } else if (msg.includes('404') || msg.includes('NOT_FOUND')) {
+        modelCooldownUntil.set(model, Date.now() + 60 * 60 * 1000);
       }
       const isRetryable =
         msg.includes('503') ||
