@@ -33,5 +33,12 @@ Thumbs.db
 firebase-debug.log
 firestore-debug.log
 
-# Local notes
+# Local notes, documents & presentations (keep README.md only)
 TIMELINE.md
+*.md
+!README.md
+*.doc
+*.docx
+*.docs
+*.ppt
+*.pptx
